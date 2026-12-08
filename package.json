@@ -1,0 +1,25 @@
+{
+  "name": "release-wire",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Release Wire（发布播报）watches a GitHub repository and posts a short X announcement when a release is published.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "test": "tsx --test test/**/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "tsx": "^4.20.3"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.15.21",
+    "typescript": "^5.8.3"
+  }
+}

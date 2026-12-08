@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-Hans-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>发布播报 · Release Wire</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="seal" aria-hidden="true">播</span>
+        <div>
+          <p class="eyebrow">Release Wire</p>
+          <h1>发布播报</h1>
+        </div>
+      </div>
+      <p class="lede">
+        监听一个你指定的 GitHub 仓库。Release 发布后整理成短帖，经你确认后，由已连接的机器人账号发出。
+      </p>
+    </header>
+
+    <p id="boot" class="boot">正在读取本机状态…</p>
+    <p id="notice" class="notice" hidden></p>
+
+    <section id="login" class="card" hidden>
+      <h2>控制台登录</h2>
+      <p>这台服务设置了仪表盘密码。Webhook 仍由 GitHub 签名校验，不走这个密码。</p>
+      <form id="login-form">
+        <label>
+          密码
+          <input id="password" type="password" name="password" autocomplete="current-password" required />
+        </label>
+        <button type="submit">进入</button>
+        <p id="login-error" class="error" hidden></p>
+      </form>
+    </section>
+
+    <main id="app" hidden>
+      <section id="mode-banner" class="banner" role="status"></section>
+
+      <div class="layout">
+        <div class="stack">
+          <section class="card" id="connect-card">
+            <h2>连接 X</h2>
+            <p>
+              使用 OAuth 2.0 Authorization Code + PKCE。请求的范围是
+              <code>tweet.read</code> <code>tweet.write</code> <code>users.read</code>
+              <code>offline.access</code>。
+            </p>
+            <div id="account" class="account" hidden></div>
+            <div class="actions">
+              <a class="button" id="connect" href="/oauth/start">用 X 连接机器人账号</a>
+              <button type="button" class="ghost" id="disconnect" hidden>断开连接</button>
+            </div>
+            <p id="connect-hint" class="hint"></p>
+            <p class="fine">回调地址 <code id="callback-url"></code></p>
+          </section>
+
+          <section class="card">
+            <h2>仓库与模板</h2>
+            <form id="settings-form">
+              <label>
+                监听的仓库
+                <input id="repo" name="repo" placeholder="owner/name" autocomplete="off" spellcheck="false" />
+              </label>
+              <label>
+                播报模板
+                <textarea id="template" name="template" rows="8" spellcheck="false"></textarea>
+              </label>
+              <p class="hint">
+                占位符：<code>{repo}</code> <code>{version}</code> <code>{title}</code>
+                <code>{name}</code> <code>{highlights}</code> <code>{url}</code>。
+                链接放在末尾时，超长正文会优先保留链接。
+              </p>
+              <label class="check">
+                <input id="include-prereleases" type="checkbox" />
+                预发布版本也进入待发布
+              </label>
+              <fieldset>
+                <legend>自动发布</legend>
+                <label class="check">
+                  <input id="auto-publish" type="checkbox" />
+                  签名校验通过的 <code>release.published</code> 直接发帖
+                </label>
+                <p class="hint">
+                  默认关闭。Webhook 只记成待发布，等你在记录里确认。开启时请输入「开启自动发布」，并且只会作用于上面保存的仓库。
+                </p>
+                <label>
+                  确认短语
+                  <input id="auto-confirm" autocomplete="off" placeholder="开启自动发布" />
+                </label>
+              </fieldset>
+              <div class="actions">
+                <button type="submit">保存配置</button>
+              </div>
+              <p id="settings-message" class="hint" hidden></p>
+            </form>
+          </section>
+
+          <section class="card">
+            <h2>预览这条 Release</h2>
+            <p>预览只在本地生成正文。示例、拉取和粘贴都不会发帖。</p>
+            <div class="actions">
+              <button type="button" id="preview-sample">预览示例</button>
+              <button type="button" id="preview-github">拉取已保存的仓库</button>
+              <button type="button" class="ghost" id="preview-paste">用粘贴的 JSON 预览</button>
+            </div>
+            <label>
+              标签（留空则拉取 latest）
+              <input id="tag" placeholder="v1.2.0" autocomplete="off" spellcheck="false" />
+            </label>
+            <label>
+              粘贴 GitHub webhook 或 Release JSON
+              <textarea id="paste" rows="6" spellcheck="false" placeholder='{"action":"published","release":{...},"repository":{"full_name":"owner/name"}}'></textarea>
+            </label>
+            <article id="preview" class="slip" hidden></article>
+          </section>
+        </div>
+
+        <div class="stack">
+          <section class="card">
+            <h2>GitHub Webhook</h2>
+            <p>在仓库的 Settings → Webhooks 里新增一条，只勾选 Releases。</p>
+            <dl>
+              <div>
+                <dt>Payload URL</dt>
+                <dd><code id="webhook-url"></code></dd>
+              </div>
+              <div>
+                <dt>Content type</dt>
+                <dd><code>application/json</code></dd>
+              </div>
+              <div>
+                <dt>Secret</dt>
+                <dd id="webhook-secret">与环境变量 <code>GITHUB_WEBHOOK_SECRET</code> 相同。页面不显示密钥本身。</dd>
+              </div>
+              <div>
+                <dt>签名</dt>
+                <dd>校验请求头 <code>X-Hub-Signature-256</code>。未配置密钥或签名不符的请求会被拒绝。</dd>
+              </div>
+            </dl>
+            <p class="hint" id="webhook-reach">
+              GitHub 访问不到本机的 localhost。本地演示请用上面的预览；要把真实事件送进来，把应用部署到公网 HTTPS，或使用你自己的隧道，并把该地址登记到 X 的回调之外的这条 Webhook URL。
+            </p>
+            <button type="button" class="ghost" id="copy-webhook">复制 Webhook URL</button>
+          </section>
+
+          <section class="card">
+            <div class="section-head">
+              <h2>最近记录</h2>
+              <button type="button" class="ghost" id="refresh">刷新</button>
+            </div>
+            <div id="deliveries" class="log"></div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <dialog id="publish-dialog">
+      <form id="publish-form">
+        <h3>确认发布到 X</h3>
+        <p id="publish-target"></p>
+        <pre id="publish-preview"></pre>
+        <p class="fine">
+          确认后会调用 <code>POST /2/tweets</code>。带链接的发帖按官方定价页的
+          Post: Create (with URL) 计费，单价以
+          <a href="https://docs.x.com/x-api/getting-started/pricing.md" target="_blank" rel="noopener">定价文档</a>
+          和 <a href="https://console.x.com" target="_blank" rel="noopener">Console</a> 为准。
+        </p>
+        <label>
+          输入「发布」以确认
+          <input id="publish-confirm" autocomplete="off" />
+        </label>
+        <p id="publish-error" class="error" hidden></p>
+        <div class="actions">
+          <button type="button" class="ghost" id="publish-cancel">取消</button>
+          <button type="submit" class="danger" id="publish-go">确认发布</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
